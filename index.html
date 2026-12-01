@@ -1610,7 +1610,7 @@ let state = { agents: [], coachverlauf: {}, coachingPlan: [], todosByUser: {}, t
 // die Ursache dafür, dass Planmenge/NPS Ziel immer wieder auf alte Werte zurücksprangen: eine
 // ältere Fassung setzte diese Felder beim Laden auf die Code-Vorlage zurück und speicherte das
 // automatisch. Bei jeder inhaltlichen Änderung am Board hochzählen.
-const BOARD_VERSION = 230;
+const BOARD_VERSION = 231;
 try{ const bvl = document.getElementById('board-version-label'); if(bvl) bvl.textContent = 'Version ' + BOARD_VERSION; }catch(e){}
 
 // Historische CHT-Werte (Januar–Mai 2026) aus Helpsense-Report, per Pylon zugeordnet.
@@ -7336,6 +7336,19 @@ const MA_TO_TZ_PRODUCT = {
   mf: { 'MF NG': 'MF', 'MF': 'MF', 'BB': 'BB', 'SU': 'SU', 'TV': 'TV', 'BOJ': 'BOJ', 'VVM': 'BOJ' },
   fn: { 'NG (BB)': 'BB', 'BB': 'BB', 'SU': 'SU', 'TV': 'TV', 'MF': 'MF', 'BOJ': 'BOJ', 'VVM': 'VVM' }
 };
+// v231: auch umbenannte Produkte (z. B. „Fiber Gesamt“) der passenden Team-Ziele-Spalte zuordnen
+function maTzProdukt(teamKey, p){
+  const fix = MA_TO_TZ_PRODUCT[teamKey] && MA_TO_TZ_PRODUCT[teamKey][p];
+  if(fix) return fix;
+  const k = String(p || '').toUpperCase();
+  if(/\bNG\b|\bBB\b|BREITBAND/.test(k)) return 'BB';
+  if(/\bSU\b/.test(k)) return 'SU';
+  if(/\bTV\b/.test(k)) return 'TV';
+  if(/\bBOJ\b|\bHV\b/.test(k)) return 'BOJ';
+  if(/VVM|FIBER|GLASFASER|AVIA/.test(k)) return teamKey === 'mf' ? 'BOJ' : 'VVM';
+  if(/\bMF\b/.test(k)) return 'MF';
+  return null;
+}
 
 // ===== v183: Monatsabschluss als Excel-Datei (für die Geschäftsführung) =====
 function maLadeExcelJS(){
@@ -8080,9 +8093,14 @@ function renderMonatsabschluss(){
         const td = document.createElement('td');
         const val = md[dataKey][p] || 0;
         if(dataKey === 'cr'){
-          // Priorität: manuell eingetragenes CR-Ziel (md.crZiel[p]) hat Vorrang vor Teamziel-Stufen
+          // v231: Priorität: CR-Stufen aus „Team Ziele“ (Stufe 1–3), danach manuelles CR-Ziel
           const manualCrZiel = md.crZiel && md.crZiel[p] ? parseFloat(md.crZiel[p]) : 0;
-          if(manualCrZiel > 0){
+          const tzP = maTzProdukt(teamKey, p);
+          const tzS = state.teamziele && state.teamziele[teamKey];
+          const stufeCss = (tzP && tzS) ? crStuffeProd(tzP, val, tzS) : '';
+          if(stufeCss){
+            if(val > 0) td.style.cssText = stufeCss;
+          } else if(manualCrZiel > 0){
             // Manuelles CR-Ziel vorhanden → einfacher Vergleich: grün wenn erreicht, lila wenn nicht
             if(val > 0 && val >= manualCrZiel){
               td.style.cssText = 'background:var(--st2-bg);color:var(--st2-fg);';
@@ -8091,7 +8109,7 @@ function renderMonatsabschluss(){
             }
           } else {
             // Kein manuelles Ziel → Teamziel-Stufen als Fallback
-            const tzProduct = MA_TO_TZ_PRODUCT[teamKey] && MA_TO_TZ_PRODUCT[teamKey][p];
+            const tzProduct = maTzProdukt(teamKey, p);
             const tz = state.teamziele[teamKey];
             if(tzProduct && tz){
               td.style.cssText = crStuffeProd(tzProduct, val, tz);
