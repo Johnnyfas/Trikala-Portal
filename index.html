@@ -1610,7 +1610,7 @@ let state = { agents: [], coachverlauf: {}, coachingPlan: [], todosByUser: {}, t
 // die Ursache dafür, dass Planmenge/NPS Ziel immer wieder auf alte Werte zurücksprangen: eine
 // ältere Fassung setzte diese Felder beim Laden auf die Code-Vorlage zurück und speicherte das
 // automatisch. Bei jeder inhaltlichen Änderung am Board hochzählen.
-const BOARD_VERSION = 231;
+const BOARD_VERSION = 232;
 try{ const bvl = document.getElementById('board-version-label'); if(bvl) bvl.textContent = 'Version ' + BOARD_VERSION; }catch(e){}
 
 // Historische CHT-Werte (Januar–Mai 2026) aus Helpsense-Report, per Pylon zugeordnet.
@@ -7210,7 +7210,8 @@ function renderVerlauf(){
     // Stückzahl-Diagramm
     const stkValues = monate.map(m => {
       const md = agentData.monate[m];
-      return Object.values(md.sales||{}).reduce((s,v)=>s+v,0);
+      // v232: DA zählt nicht zur Gesamt-Stückzahl
+      return Object.entries(md.sales||{}).filter(([k]) => k !== 'DA').reduce((s,[,v])=>s+(parseFloat(v)||0),0);
     });
     // Echte Kategorie des Mitarbeiters ermitteln (wird auch für die Tabelle unten genutzt)
     const matchingAgentForCharts = state.agents.find(a => a.team === teamId && (
@@ -7219,7 +7220,7 @@ function renderVerlauf(){
       a.name.endsWith(' ' + agentData.name)
     ));
     const agentCategoryForCharts = (matchingAgentForCharts && matchingAgentForCharts.category) || 'regular';
-    const stkZiel = agentTargets({team:teamId,category:agentCategoryForCharts}).reduce((s,v)=>s+v,0);
+    const stkZiel = agentTargets({team:teamId,category:agentCategoryForCharts}).reduce((s,v,i)=>s+(cfg.products[i]==='DA' ? 0 : (parseFloat(v)||0)),0); // v232: ohne DA
 
     function drawStkChart(el, monate, stkValues, stkZiel, agentData, cfg){
       vlRender(el, (w,h)=>vlLineSVG(w, h, { monate, values: stkValues, target: stkZiel, targetLabel: 'Ziel '+stkZiel, color:'#0E7C7B', fmt: v=>String(Math.round(v)) }));
